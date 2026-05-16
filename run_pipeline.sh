@@ -1,0 +1,24 @@
+#!/bin/bash
+
+echo "Starting GameOver Pipeline..."
+echo "==============================="
+
+echo "[1/5] Downloading Historical Data (Football-Data)..."
+python3 src/fetcher/past_football_data.py
+
+echo "[2/5] Updating Bet Results..."
+python3 src/fetcher/update_results.py
+
+echo "[3/5] Processing Advanced Metrics (dbt)..."
+cd dbt_gameover 
+dbt run
+cd ..
+
+echo "[4/5] Downloading Odds from API..."
+python3 src/fetcher/odds.py
+
+echo "[5/5] Generating Value Predictions (AI)..."
+python3 src/predictor/predict_matchweek.py
+
+echo "==============================="
+echo "Pipeline completed successfully!"
