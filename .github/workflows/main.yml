@@ -1,0 +1,43 @@
+name: GameOver Automated Pipeline
+
+on:
+  schedule:
+    - cron: '0 10 * * 2'
+    - cron: '0 18 * * 4'
+  workflow_dispatch:
+
+jobs:
+  run-bot:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: '3.10' 
+
+      - name: Install Dependencies
+        run: |
+          pip install pandas supabase python-dotenv scikit-learn xgboost dbt-postgres requests
+
+      - name: Tuesday Maintenance (Update Results)
+        if: github.event.schedule == '0 10 * * 2'
+        run: |
+          chmod +x run_updater.sh
+          ./run_updater.sh
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
+
+      - name: Thursday Full Prediction
+        if: github.event.schedule == '0 18 * * 4' || github.event_name == 'workflow_dispatch'
+        run: |
+          chmod +x run_pipeline.sh
+          ./run_pipeline.sh
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
+          ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
