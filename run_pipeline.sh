@@ -10,9 +10,7 @@ echo "[2/5] Updating Bet Results..."
 python3 src/fetcher/update_results.py
 
 echo "[3/5] Processing Advanced Metrics (dbt)..."
-cd dbt_gameover 
-dbt run
-cd ..
+dbt run --project-dir dbt_gameover --profiles-dir dbt_gameover
 
 echo "[4/5] Downloading Odds from API..."
 python3 src/fetcher/odds.py
