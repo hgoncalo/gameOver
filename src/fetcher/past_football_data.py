@@ -8,6 +8,7 @@ from io import StringIO
 from supabase import create_client
 from dotenv import load_dotenv
 from utils.translate_league_names import LEAGUE_SPORT_MAP
+from utils.normalize_season import normalize_season
 
 load_dotenv()
 SUPABASE_URL = os.getenv("SUPABASE_URL")
@@ -24,7 +25,7 @@ CODES = list(LEAGUE_SPORT_MAP.keys())
 MAIN_FORMAT_CODES = ['P1', 'N1', 'D2']
 NEW_FORMAT_CODES = ['USA', 'SWZ', 'NOR', 'DNK', 'SWE', 'POL']
 
-SEASONS = ["2021","2122","2223","2324","2425","2526"]
+SEASONS = ["2021","2122","2223","2324","2425","2526","2627"]
 URL_MAIN = "https://www.football-data.co.uk/mmz4281/{season}/{code}.csv"
 URL_NEW = "https://www.football-data.co.uk/new/{code}.csv"
 
@@ -72,7 +73,6 @@ def complete_league_data():
         print(f"Erro ao limpar tabela: {e}")
 
     for code in CODES:
-        # --- LÓGICA DAS LIGAS CLÁSSICAS ---
         if code in MAIN_FORMAT_CODES:
             for season in SEASONS:
                 print(f"A descarregar Liga {code} - Época {season}...")
@@ -91,17 +91,13 @@ def complete_league_data():
                     continue
                 
                 mapped_df = pd.DataFrame()
-                # 1º Lemos as listas cheias (Isto define que a tabela tem 300 linhas)
                 mapped_df['date'] = pd.to_datetime(df['Date'], format='mixed', dayfirst=True).dt.strftime('%Y-%m-%d')
                 mapped_df['hometeam'] = df['HomeTeam']
                 mapped_df['awayteam'] = df['AwayTeam']
                 mapped_df['homegoals'] = df['FTHG'].astype(int)
                 mapped_df['awaygoals'] = df['FTAG'].astype(int)
-                
-                # 2º Preenchemos as colunas fixas (Agora elas copiam-se para as 300 linhas certinho!)
                 mapped_df['league'] = code
-                mapped_df['season'] = season
-
+                mapped_df['season'] = normalize_season(season)
                 mapped_df = mapped_df.dropna()
                 output = mapped_df.to_dict(orient="records")
                 
@@ -111,9 +107,9 @@ def complete_league_data():
                     except Exception as e:
                         print(f" -> Erro no insert Supabase: {e}")
                 
-                time.sleep(1) # Compassos de espera para não travar a net
+                time.sleep(1)
 
-        # --- LÓGICA DAS LIGAS NOVAS ---
+        # new leagues: one huge CSV, isn't filtered by the 'SEASON' array, just filter in the dataset itself
         elif code in NEW_FORMAT_CODES:
             print(f"A descarregar Liga {code} (Formato Novo)...")
             url = URL_NEW.format(code=code)
@@ -139,7 +135,7 @@ def complete_league_data():
             mapped_df['awayteam'] = df['Away']
             mapped_df['homegoals'] = df['HG'].astype(int)
             mapped_df['awaygoals'] = df['AG'].astype(int)
-            mapped_df['season'] = df['Season'].astype(str)
+            mapped_df['season'] = df['Season'].apply(normalize_season) # since we operate in the huge dataset, we don't have the season in the URL, so we need to normalize it from the dataset column itself
             mapped_df['league'] = code
 
             mapped_df = mapped_df.dropna()
