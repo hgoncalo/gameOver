@@ -10,13 +10,13 @@ echo "[2/5] Updating Bet Results..."
 python3 src/fetcher/update_results.py
 
 echo "[3/5] Processing Advanced Metrics (dbt)..."
-dbt run --project-dir dbt_gameover --profiles-dir dbt_gameover
+python -c "from dbt.cli.main import dbtRunner; dbtRunner().invoke(['run', '--project-dir', 'dbt_gameover', '--profiles-dir', 'dbt_gameover'])"
 
-echo "[4/5] Downloading Odds from API..."
-python3 src/fetcher/odds.py
-
-echo "[5/5] Generating Value Predictions (AI)..."
+echo "[4/5] Generating Value Predictions (AI)..."
 python3 src/predictor/predict_matchweek.py
+
+echo "[5/5] Downloading Real Odds from API & Filtering..."
+python3 src/fetcher/odds.py
 
 echo "==============================="
 echo "Pipeline completed successfully!"

@@ -18,6 +18,8 @@ TEAM_NAME_MAP = {
     "Arouca": "Arouca",
     "Tondela": "Tondela",
     "Alverca": "Alverca",
+    "CS Maritimo": "Maritimo",
+    "Académico de Viseu": "Academico Viseu",
 
     # --- HOLANDA (N1) ---
     "FC Twente Enschede": "Twente",
@@ -38,6 +40,8 @@ TEAM_NAME_MAP = {
     "NAC Breda": "NAC Breda",
     "PSV Eindhoven": "PSV Eindhoven",
     "Sparta Rotterdam": "Sparta Rotterdam",
+    "ADO Den Haag": "Den Haag",
+    "SC Cambuur": "Cambuur",
 
     # --- ALEMANHA (D1 & D2) ---
     "1. FC Heidenheim": "Heidenheim",
@@ -76,6 +80,8 @@ TEAM_NAME_MAP = {
     "VfL Bochum": "Bochum",
     "VfL Wolfsburg": "Wolfsburg",
     "Werder Bremen": "Werder Bremen",
+    "VfL Osnabrück": "Osnabruck",
+    "FC Energie Cottbus": "Cottbus",
 
     # --- INGLATERRA (EPL) ---
     "Arsenal": "Arsenal",
@@ -211,7 +217,7 @@ TEAM_NAME_MAP = {
     "Rosenborg": "Rosenborg",
     "Aalesund": "Aalesund",
     "Fredrikstad FK": "Fredrikstad",
-    "HamKam": "HamKam", # O Supabase tem os dois, HamKam e Ham-Kam
+    "HamKam": "HamKam", 
     "Viking FK": "Viking",
     "IK Start": "Start",
     "Molde": "Molde",
@@ -254,6 +260,7 @@ TEAM_NAME_MAP = {
     "Brondby IF": "Brondby",
     "SonderjyskE": "Sonderjyske",
     "FC Nordsjaelland": "Nordsjaelland",
+    "AC Horsens": "Horsens",
 
     # --- POLÓNIA (POL) ---
     "Zagłębie Lubin": "Zaglebie",
@@ -274,6 +281,9 @@ TEAM_NAME_MAP = {
     "Legia Warszawa": "Legia",
     "Arka Gdynia": "Arka Gdynia",
     "Nieciecza": "Termalica B-B.",
+    "Śląsk Wrocław": "Slask Wroclaw",
+    "Wisła Kraków": "Wisla",
+    "Wieczysta Kraków": "Wieczysta Krakow",
 
     # --- SUÍÇA (SWZ) ---
     "FC Lausanne-Sport": "Lausanne",
@@ -287,7 +297,8 @@ TEAM_NAME_MAP = {
     "FC Lugano": "Lugano",
     "FC Basel": "Basel",
     "FC St Gallen": "St. Gallen",
-    "FC Thun": "Thun"
+    "FC Thun": "Thun",
+    "FC Vaduz": "Vaduz"
 }
 
 def translate_team_names(team_name):

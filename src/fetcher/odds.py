@@ -2,103 +2,122 @@ import os
 import sys
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import requests
-import pandas as pd
+from supabase import create_client
 from dotenv import load_dotenv
-from datetime import datetime
-from utils.translate_league_names import LEAGUE_SPORT_MAP
+import utils.utils_data as utils_data 
+
 load_dotenv()
-
+SUPABASE_URL = os.getenv("SUPABASE_URL")
+SUPABASE_KEY = os.getenv("SUPABASE_KEY")
 ODDS_API_KEY = os.getenv("ODDS_API_KEY")
-PORTUGUESE_ODD_BIAS = 1.0 # The Portuguese odds are usually between 2-8% lower than the actual EU odds (due to taxes and other factors)
+supabase = create_client(SUPABASE_URL, SUPABASE_KEY)
+PORTUGUESE_ODD_BIAS = 1.0
 
-SAVE_PATH = "data/odds/"
-if not os.path.exists(SAVE_PATH):
-    os.makedirs(SAVE_PATH)
+def kelly_criterion(prob, odd):
+    if not odd or odd <= 1: return 0
+    return (prob * (odd - 1) - (1 - prob)) / (odd - 1)
 
-def get_upcoming_odds(sport_key=''):
-    ODDS_API_URL = f"https://api.the-odds-api.com/v4/sports/{sport_key}/odds"
+def fetch_specific_odds(sport_key, event_id):
+    url = f"https://api.the-odds-api.com/v4/sports/{sport_key}/events/{event_id}/odds"
     params = {
         'apiKey': ODDS_API_KEY,
-        'regions': 'eu',
-        'markets': 'totals',
-        'oddsFormat': 'decimal',
+        'regions': 'eu,uk',
+        'markets': 'totals,alternate_totals',
+        'oddsFormat': 'decimal'
     }
-
+    
     try:
-        response = requests.get(ODDS_API_URL, params=params)
-        if response.status_code != 200:
-            raise Exception(f"API request failed with status code {response.status_code}: {response.text}")
+        resp = requests.get(url, params=params)
+        if resp.status_code != 200: return None, None
         
-        data = response.json()
-        if not data:
-            print("No odds data available.")
-            return pd.DataFrame()
+        data = resp.json()
+        o15, o25 = None, None
         
-        games = []
-        for game in data:
-            event_id = game['id']
-            try:
-                ODDS_API_EVENT_URL = f"https://api.the-odds-api.com/v4/sports/{sport_key}/events/{event_id}/odds"
-                event_params = {
-                    'apiKey': ODDS_API_KEY,
-                    'regions': 'eu,uk',
-                    'markets': 'totals,alternate_totals',
-                    'oddsFormat': 'decimal',
-                }
+        for bookmaker in data.get('bookmakers', []):
+            for market in bookmaker.get('markets', []):
+                for outcome in market.get('outcomes', []):
+                    if outcome.get('name') == 'Over':
+                        pt = outcome.get('point')
+                        price = round(outcome['price'] * PORTUGUESE_ODD_BIAS, 2)
+                        
+                        if pt == 1.5:
+                            o15 = max(1, min(o15, price)) if o15 else price
+                        elif pt == 2.5:
+                            o25 = max(1, min(o25, price)) if o25 else price
+        return o15, o25
+    except Exception:
+        return None, None
 
-                event_response = requests.get(ODDS_API_EVENT_URL, params=event_params)
-                if event_response.status_code != 200:
-                    raise Exception(f"Event API request failed for {event_id} with status code {event_response.status_code}: {event_response.text}")
-                
-                event_data = event_response.json()
-                if not event_data:
-                    print(f"No odds data available for event {event_id}.")
-                    continue
-                
-                home_team = event_data['home_team']
-                away_team = event_data['away_team']
-                commence_time = event_data['commence_time']
-                over_15_odds = None
-                over_25_odds = None
-                for bookmaker in event_data['bookmakers']:
-                    for market in bookmaker['markets']:
-                        if market['key'] in ['totals', 'alternate_totals']:
-                            for outcome in market['outcomes']:
-                                if outcome['name'] == 'Over' and outcome.get('point') == 1.5:
-                                    over_15_odds = max(1,min(over_15_odds,round(outcome['price']*PORTUGUESE_ODD_BIAS, 2))) if over_15_odds else round(outcome['price']*PORTUGUESE_ODD_BIAS, 2)
-                                elif outcome['name'] == 'Over' and outcome.get('point') == 2.5:
-                                    over_25_odds = max(1,min(over_25_odds,round(outcome['price']*PORTUGUESE_ODD_BIAS, 2))) if over_25_odds else round(outcome['price']*PORTUGUESE_ODD_BIAS, 2)
+def process_targets():
+    try:
+        response = supabase.table("ai_targets")\
+            .select("*")\
+            .eq("is_recommended", True)\
+            .eq("status", "Pending")\
+            .execute()
+        targets = response.data
+    except Exception as e:
+        print(f"Error fetching targets from DB: {e}")
+        return
 
-                if over_15_odds is None and over_25_odds is None:
-                    print(f"Missing odds for event {event_id}. Skipping.")
-                    continue
+    if not targets:
+        print("No pending targets found in the database. Exiting.")
+        return
 
-                games.append(
-                {
-                    'home_team': home_team,
-                    'away_team': away_team,
-                    'commence_time': commence_time,
-                    'over_15_odds': over_15_odds,
-                    'over_25_odds': over_25_odds,
-                })
-            except Exception as e:
-                print(f"Error fetching event details for {event_id}: {e}")
+    events_to_fetch = {}
+    for t in targets:
+        eid = t['api_event_id']
+        if eid not in events_to_fetch:
+            events_to_fetch[eid] = {
+                'sport_key': t['sport_key'],
+                'markets': []
+            }
+        events_to_fetch[eid]['markets'].append(t)
+
+    for event_id, event_data in events_to_fetch.items():
+        sport_key = event_data['sport_key']
+        market_targets = event_data['markets']
+        
+        home_team = market_targets[0]['home_team']
+        away_team = market_targets[0]['away_team']
+        print(f"\nFetching live odds for {home_team} vs {away_team}...")
+        
+        o15, o25 = fetch_specific_odds(sport_key, event_id)
+
+        for target in market_targets:
+            market_name = target['market']
+            raw_ai_prob = target['probability'] 
+            target_id = target['id']
+            
+            odd_given = o15 if market_name == "Over 1.5" else o25
+            min_odd = utils_data.MIN_ODD_15 if market_name == "Over 1.5" else utils_data.MIN_ODD_25
+            true_prob = utils_data.REAL_WINRATE_O15 if market_name == "Over 1.5" else utils_data.REAL_WINRATE_O25
+
+            if odd_given is None:
+                print(f"-> SKIPPED {market_name} | Odd given: Missing from API")
+                supabase.table("ai_targets").update({"status": "Odd Missing"}).eq("id", target_id).execute()
                 continue
 
-        games_df = pd.DataFrame(games)
-        games_df.to_csv(f"{SAVE_PATH}odds_{sport_key}_{datetime.now().strftime('%Y-%m-%d')}.csv", index=False)
-        return games_df
-        
-    except Exception as e:
-        print(f"Error fetching odds data: {e}")
-        return pd.DataFrame()
-    
+            if odd_given >= min_odd:
+                kelly = kelly_criterion(true_prob, odd_given)
+                fair_odd = round(1 / true_prob, 2)
+                
+                print(f"-> VALID BET {market_name} | Odd: {odd_given} (Fair: {fair_odd}) | Kelly: {kelly:.4f}")
+                
+                try:
+                    supabase.table("daily_bets").insert({
+                        "match_date": target['match_date'], "home_team": target['home_team'], "away_team": target['away_team'], 
+                        "league": target['league'], "market": market_name, 
+                        "probability": raw_ai_prob,
+                        "expected_odd": fair_odd, "odd_given": odd_given, "kelly_fraction": round(kelly, 4), "status": "Pending"
+                    }).execute()
+                    
+                    supabase.table("ai_targets").update({"status": "Processed"}).eq("id", target_id).execute()
+                except Exception as e:
+                    print(f"-> Error saving bet for {market_name}: {e}")
+            else:
+                print(f"-> DISCARDED {market_name} | Odd: {odd_given} (Below Minimum {min_odd})")
+                supabase.table("ai_targets").update({"status": "Odd Too Low"}).eq("id", target_id).execute()
+
 if __name__ == "__main__":
-    for league_code, sport_key in LEAGUE_SPORT_MAP.items():
-        print(f"Fetching odds for {league_code}...")
-        odds_df = get_upcoming_odds(sport_key)
-        if not odds_df.empty:
-            #print(odds_df.head())
-            continue
-        else:
-            print(f"No odds data found for {league_code}.")
+    process_targets()
